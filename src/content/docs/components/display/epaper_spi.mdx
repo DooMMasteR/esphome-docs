@@ -72,6 +72,7 @@ Models listed under **Aliases** use identical driver settings, so either name ca
 | `Waveshare-2.9in-v2`          |                                           | Waveshare           | 2.9" V2 mono (128x296, SSD1680), partial refresh via `full_update_every`                                                                                                    | [Product page](https://www.waveshare.com/2.9inch-e-paper-module.htm)                                                              |
 | `Waveshare-3.97in`            |                                           | Waveshare           |                                                                                                                                                                             | [Product page](https://www.waveshare.com/3.97inch-e-paper-hat-plus.htm)                                                           |
 | `Waveshare-4.26in`            |                                           | Waveshare           |                                                                                                                                                                             | [Product page](https://www.waveshare.com/4.26inch-e-paper.htm)                                                                    |
+| `Waveshare-4.2in-G`           |                                           | Waveshare           | 4.2" 4-color e-paper (400x300, JD79668), partial updates via `full_update_every`. See [Windowed Partial Updates](#windowed-partial-updates-waveshare-4-2in-g).               | [Product page](https://www.waveshare.com/4.2inch-e-paper-module-g.htm)                                                            |
 | `Waveshare-7.5in-bV2-BWR`     |                                           | Waveshare           | 7.5" V2 3-color (800x480, UC8179)                                                                                                                                           | [Product page](https://www.waveshare.com/7.5inch-e-paper-hat-b.htm)                                                               |
 | `Waveshare-7.5in-H`           |                                           | Waveshare           |                                                                                                                                                                             | [Product page](https://www.waveshare.com/7.5inch-e-paper-hat-h.htm)                                                               |
 | `Waveshare-7.5in-HD-B`        |                                           | Waveshare           | 7.5" 3-color (880x528, SSD1677), HINK-E075A07-A0                                                                                                                            | [Product page](https://www.waveshare.com/7.5inch-hd-e-paper-b.htm), [Good Display](https://www.good-display.com/product/245.html) |
@@ -112,15 +113,18 @@ but can be overridden if needed.
 - **cs1_pin** (*Optional*, [Pin Schema](/guides/configuration-types/#pin-schema)): The secondary CS pin for dual-CS displays (e.g. T133A01). Predefined for integrated boards that require it.
 - **dc_pin** (**Required**, [Pin Schema](/guides/configuration-types/#pin-schema)): The DC pin. Predefined for integrated boards.
 - **busy_pin** (*Optional*, [Pin Schema](/guides/configuration-types/#pin-schema)): The BUSY pin, if used. Required for
-  `GooDisplay-GDEY029Z95-2.9`, `GooDisplay-GDEW029T5-2.9` and `Seeed-104990852`.
+  `GooDisplay-GDEY029Z95-2.9`, `GooDisplay-GDEW029T5-2.9`, `Seeed-104990852` and the JD7966x-based panels
+  (`Waveshare-1.54in-G`, `Waveshare-2.13in-G`, `GooDisplay-GDEY0213F51-2.13`, `Waveshare-2.13in-G-V1`,
+  `Waveshare-4.2in-G`, `Waveshare-7.5in-H`).
 
   > [!NOTE]
   > Some displays use inverted busy pin polarity (LOW = busy, HIGH = idle). For these models, set `inverted: true`
   > on the busy pin. This applies to: `UC8151`, `GooDisplay-GDEW029T5-2.9`, `Seeed-104990852`, `Waveshare-1.54in-G`,
-  > `Waveshare-2.13in-bv3`, `Waveshare-2.13in-G`, `Waveshare-2.13in-G-V1`, `Waveshare-7.5in-H`, `Waveshare-7.5in-V2`,
-  > `GooDisplay-GDEW075T7-7.5`, `075BN-T7-D2`, `GooDisplay-GDEY0583T81-5.83`, `0583BN-T81-D2`, `inkplate6color`.
+  > `Waveshare-2.13in-bv3`, `Waveshare-2.13in-G`, `Waveshare-2.13in-G-V1`, `Waveshare-4.2in-G`, `Waveshare-7.5in-H`,
+  > `Waveshare-7.5in-V2`, `GooDisplay-GDEW075T7-7.5`, `075BN-T7-D2`, `GooDisplay-GDEY0583T81-5.83`, `0583BN-T81-D2`,
+  > `inkplate6color`.
 
-- **reset_pin** (*Optional*, [Pin Schema](/guides/configuration-types/#pin-schema)): The RESET pin, if used. Required for the SSD1681-based models (`SSD1681`, `Waveshare-1.54in-v2`, `GooDisplay-GDEY0154D67-1.54`), whose panels only wake from deep sleep on a hardware reset, and for `GooDisplay-GDEY029Z95-2.9`, `GooDisplay-GDEW029T5-2.9` and `Seeed-104990852`.
+- **reset_pin** (*Optional*, [Pin Schema](/guides/configuration-types/#pin-schema)): The RESET pin, if used. Required for the SSD1681-based models (`SSD1681`, `Waveshare-1.54in-v2`, `GooDisplay-GDEY0154D67-1.54`), whose panels only wake from deep sleep on a hardware reset, and for `GooDisplay-GDEY029Z95-2.9`, `GooDisplay-GDEW029T5-2.9`, `Seeed-104990852` and the JD7966x-based panels listed under `busy_pin`.
   Make sure you pull this pin high (by connecting it to 3.3V with a resistor) if not connected to a GPIO pin.
 - **enable_pin** (*Optional*, [Pin Schema](/guides/configuration-types/#pin-schema)): An optional pin to enable the
   display, if required. A list of pins can be provided for displays that require multiple enable pins.
@@ -246,6 +250,47 @@ display:
     lambda: |-
       it.strftime(0, 0, id(my_font), Color::BLACK, "%H:%M", id(my_time).now());
 ```
+
+### Windowed Partial Updates (Waveshare-4.2in-G)
+
+The `Waveshare-4.2in-G` (4.2" 4-color, 400x300, controller JD79668) supports windowed partial updates. Set
+`full_update_every` greater than `1`: every `full_update_every`-th update is a normal full-screen refresh, and the
+updates in between only write the changed region to the panel. Instead of transferring the whole framebuffer, the
+driver programs the panel's window register (R83H) with the bounding box of the pixels that changed since the
+previous update and transfers only that rectangle, so the SPI traffic is proportional to the changed area instead of
+the screen size.
+
+> [!WARNING]
+> The refresh itself is still full-screen. Unlike the SSD1681-based panels above, where a partial refresh does not
+> flash the panel, the JD7966x panels run the full-screen refresh waveform on every update, so the whole display
+> flashes every time even when only a small region changed. Windowing saves the transfer and the rendering work,
+> not the refresh.
+
+The busy pin of this panel is inverted (LOW = busy, HIGH = idle): configure it with `inverted: true`.
+
+This example assumes a [font](/components/font/) with id `my_font` and a [time source](/components/time/) with id
+`my_time`.
+
+```yaml
+display:
+  - platform: epaper_spi
+    model: Waveshare-4.2in-G
+    cs_pin: GPIOXX
+    dc_pin: GPIOXX
+    reset_pin: GPIOXX
+    busy_pin: { number: GPIOXX, inverted: True }
+    update_interval: 60s
+    full_update_every: 10
+    lambda: |-
+      it.strftime(0, 0, id(my_font), Color::BLACK, "%H:%M", id(my_time).now());
+```
+
+With the default `full_update_every` of `1`, every update is a plain full refresh and no windowing is used.
+
+The other JD7966x panels that ship a vendor fast-update sequence (`Waveshare-1.54in-G`, `Waveshare-2.13in-G`) also
+accept `full_update_every` greater than `1`: the updates in between use a shorter vendor fast-init sequence instead
+of the full init sequence, which makes them quicker, but the whole framebuffer is still transferred. Like the
+4.2in-G, their refresh is full-screen and flashes.
 
 ### Four-Level Grayscale (reTerminal Sticky)
 
